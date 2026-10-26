@@ -16,6 +16,16 @@ data class ReleaseNotes(
 
 val CHANGELOG: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "1.4.0",
+        date = "27.10.2026",
+        ru = listOf(
+            "Новый трекер «Давление»: верхнее, нижнее и пульс. На графике три линии, а под ним журнал по дням — дата и записи «время — 120/80 ♥ 72».",
+        ),
+        en = listOf(
+            "New Blood pressure tracker: systolic, diastolic and pulse. The chart shows three lines, and the log below is grouped by day — date and entries \"time — 120/80 ♥ 72\".",
+        ),
+    ),
+    ReleaseNotes(
         version = "1.3.1",
         date = "03.10.2026",
         ru = listOf(
