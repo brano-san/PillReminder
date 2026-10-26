@@ -315,6 +315,11 @@ interface S {
     val trackerWeight: String
     val trackerMood: String
     val trackerSleep: String
+    val trackerPressure: String
+    val pressureTemplateBody: String
+    val systolicLabel: String
+    val diastolicLabel: String
+    val pulseLabel: String
     val newTracker: String
     val editTracker: String
     val remindSwitch: String
@@ -1312,6 +1317,11 @@ object RU : S {
     override val trackerWeight = "Вес"
     override val trackerMood = "Настроение"
     override val trackerSleep = "Сон"
+    override val trackerPressure = "Давление"
+    override val pressureTemplateBody = "Верхнее и нижнее давление и пульс — три линии на одном графике, журнал по дням."
+    override val systolicLabel = "Верхнее"
+    override val diastolicLabel = "Нижнее"
+    override val pulseLabel = "Пульс"
     override val newTracker = "Новый трекер"
     override val editTracker = "Настроить трекер"
     override val remindSwitch = "Напоминать уведомлением"
@@ -1455,7 +1465,7 @@ object RU : S {
             "Заметки о самочувствии с датой, визиты к врачу с напоминаниями заранее, " +
             "каталог лекарств — что пили, как переносилось, фото упаковки.",
         "Трекеры" to
-            "Вес с ИМТ, настроение, сон — приложение спросит само в назначенное время. " +
+            "Вес с ИМТ, настроение, сон, давление с пульсом — приложение спросит само в назначенное время. " +
             "Графики, статистика, корреляции между сериями.",
         "История и отчёт" to
             "Журнал по дням, тепловая карта дисциплины, отчёт для врача за период " +
@@ -2345,6 +2355,11 @@ object EN : S {
     override val trackerWeight = "Weight"
     override val trackerMood = "Mood"
     override val trackerSleep = "Sleep"
+    override val trackerPressure = "Blood pressure"
+    override val pressureTemplateBody = "Systolic, diastolic and pulse — three lines on one chart, log grouped by day."
+    override val systolicLabel = "Systolic"
+    override val diastolicLabel = "Diastolic"
+    override val pulseLabel = "Pulse"
     override val newTracker = "New tracker"
     override val editTracker = "Tracker settings"
     override val remindSwitch = "Remind with a notification"
@@ -2488,7 +2503,7 @@ object EN : S {
             "Dated notes about how you feel, doctor visits with advance reminders, a " +
             "medication catalog — what you took, how it went, package photo.",
         "Trackers" to
-            "Weight with BMI, mood, sleep — the app asks by itself at set times. Charts, " +
+            "Weight with BMI, mood, sleep, blood pressure with pulse — the app asks by itself at set times. Charts, " +
             "stats, correlations between series.",
         "History & report" to
             "Day journal, adherence heatmap, doctor report for a period (text or PDF), " +

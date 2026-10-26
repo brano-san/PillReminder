@@ -252,6 +252,7 @@ object TrackerType {
     const val WEIGHT = "weight"
     const val MOOD = "mood"
     const val SLEEP = "sleep"
+    const val PRESSURE = "pressure"
 }
 
 /** Трекер: что отслеживаем и как часто спрашивать. */
@@ -295,6 +296,8 @@ data class TrackerEntry(
     val wakeValue: Double? = null,
     /** Запись собрана кнопками «Ложусь спать»/«Я проснулся», а не заполнена руками. */
     val auto: Boolean = false,
+    val diastolic: Int? = null,
+    val pulse: Int? = null,
 )
 
 /** Приём пищи: нужен для правила «пить через N минут после еды». */

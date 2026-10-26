@@ -31,7 +31,7 @@ class Converters {
         TrackerEntry::class,
         MealEvent::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -49,7 +49,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Текущая версия схемы — одно место для @Database и для теста миграций. */
-        const val LATEST_VERSION = 6
+        const val LATEST_VERSION = 7
 
         @Volatile
         private var instance: AppDatabase? = null
@@ -124,8 +124,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracker_entries ADD COLUMN diastolic INTEGER")
+                db.execSQL("ALTER TABLE tracker_entries ADD COLUMN pulse INTEGER")
+            }
+        }
+
         val MIGRATIONS: Array<Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(

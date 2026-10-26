@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Текстовый отчёт за период — сводка для приёма у врача. */
 object Report {
@@ -179,9 +180,19 @@ object Report {
                 val title = when (tracker.type) {
                     TrackerType.WEIGHT -> s.trackerWeight
                     TrackerType.MOOD -> s.trackerMood
+                    TrackerType.PRESSURE -> s.trackerPressure
                     else -> s.trackerSleep
                 }
                 val lines = mutableListOf<String>()
+                if (tracker.type == TrackerType.PRESSURE) {
+                    if (mine.isNotEmpty()) {
+                        fun avg(list: List<Number>) = list.takeIf { it.isNotEmpty() }?.map { it.toDouble() }?.average()?.roundToInt()?.toString() ?: "—"
+                        lines += "  ${s.avgLabel} ${avg(mine.map { it.value })}/${avg(mine.mapNotNull { it.diastolic })} · " +
+                            "${s.pulseLabel} ${avg(mine.mapNotNull { it.pulse })} · n=${mine.size}"
+                    }
+                    parts += Section(title, lines)
+                    continue
+                }
                 // Неоценённые автозаписи сна (значение 0) в статистику оценок не идут — только в часы сна.
                 val values = mine.map { it.value }.filter { tracker.type == TrackerType.WEIGHT || it > 0 }
                 if (values.isNotEmpty()) {

@@ -21,6 +21,7 @@ import java.time.ZoneId
 fun trackerDisplayName(type: String): String = when (type) {
     TrackerType.WEIGHT -> Lang.s.trackerWeight
     TrackerType.MOOD -> Lang.s.trackerMood
+    TrackerType.PRESSURE -> Lang.s.trackerPressure
     else -> Lang.s.trackerSleep
 }
 

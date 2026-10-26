@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mood
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
@@ -113,15 +114,29 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 val MOOD_EMOJI = listOf("😞", "😕", "😐", "🙂", "😄")
-val TRACKER_TYPES = listOf(TrackerType.WEIGHT, TrackerType.MOOD, TrackerType.SLEEP)
+val TRACKER_TYPES = listOf(TrackerType.WEIGHT, TrackerType.MOOD, TrackerType.SLEEP, TrackerType.PRESSURE)
 
 fun trackerIcon(type: String): ImageVector = when (type) {
     TrackerType.WEIGHT -> Icons.Default.MonitorWeight
     TrackerType.MOOD -> Icons.Default.Mood
+    TrackerType.PRESSURE -> Icons.Default.MonitorHeart
     else -> Icons.Default.Bedtime
 }
+
+fun pressureText(entry: TrackerEntry): String = "${entry.value.roundToInt()}/${entry.diastolic ?: "—"}"
+
+fun pulseText(entry: TrackerEntry): String = entry.pulse?.let { "♥ $it" } ?: ""
+
+@Composable
+fun pressureSeries(entries: List<TrackerEntry>): List<Pair<List<Double>, Color>> = listOf(
+    entries.map { (it.diastolic ?: 0).toDouble() } to MaterialTheme.colorScheme.tertiary,
+    entries.map { (it.pulse ?: 0).toDouble() } to PULSE_COLOR,
+)
+
+val PULSE_COLOR = Color(0xFFE53935)
 
 private val dtFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT)
 private val tmFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
@@ -179,9 +194,7 @@ fun LineChart(
     range: ClosedFloatingPointRange<Double>? = null,
     /** Сглаженная линия вместо ломаной. */
     smooth: Boolean = true,
-    /** Вторая серия (оценка пробуждения у сна); рисуется другим цветом. */
-    extraValues: List<Double> = emptyList(),
-    extraColor: Color = Color.Unspecified,
+    extraSeries: List<Pair<List<Double>, Color>> = emptyList(),
 ) {
     // На карточке (surfaceContainerHighest) outlineVariant почти не виден — пунктир мини-графика берёт контрастнее.
     val gridColor = if (showGrid) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
@@ -252,7 +265,7 @@ fun LineChart(
         }
         drawPath(path, color, style = Stroke(width = strokeWidth))
         // Вторая серия рисуется тем же способом, но тоньше и без точек.
-        if (extraValues.size == values.size && extraValues.size >= 2) {
+        extraSeries.filter { (extraValues, _) -> extraValues.size == values.size }.forEach { (extraValues, extraColor) ->
             val extraPath = Path()
             val extraPoints = extraValues.mapIndexed { i, v -> Offset(labelPad + stepX * i, yOf(v)) }
             extraPath.moveTo(extraPoints.first().x, extraPoints.first().y)
@@ -281,6 +294,11 @@ fun chartRange(type: String, values: List<Double>): ClosedFloatingPointRange<Dou
         val min = values.minOrNull()
         val max = values.maxOrNull()
         if (min == null || max == null) 0.0..100.0 else (min - 5).coerceAtLeast(0.0)..(max + 5)
+    }
+    TrackerType.PRESSURE -> {
+        val min = values.filter { it > 0 }.minOrNull()
+        val max = values.maxOrNull()
+        if (min == null || max == null) 40.0..180.0 else (min - 10).coerceAtLeast(0.0)..(max + 10)
     }
     else -> 0.0..5.0
 }
@@ -373,6 +391,7 @@ private fun TemplateCard(type: String, onCreate: (String) -> Unit) {
                         when (type) {
                             TrackerType.WEIGHT -> s.weightTemplateBody
                             TrackerType.MOOD -> s.moodTemplateBody
+                            TrackerType.PRESSURE -> s.pressureTemplateBody
                             else -> s.sleepTemplateBody
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -408,6 +427,7 @@ private fun TrackerCard(row: TrackerRow, miniPoints: Int, onOpen: (Long) -> Unit
                         Text(
                             when {
                                 row.tracker.type == TrackerType.WEIGHT -> trimNum(entry.value) + " " + s.kgShort
+                                row.tracker.type == TrackerType.PRESSURE -> pressureText(entry) + "  " + pulseText(entry)
                                 entry.value > 0 -> MOOD_EMOJI.getOrElse(entry.value.toInt() - 1) { "•" } + " " + entry.value.toInt() + "/5"
                                 else -> ""
                             },
@@ -428,16 +448,19 @@ private fun TrackerCard(row: TrackerRow, miniPoints: Int, onOpen: (Long) -> Unit
             }
             Spacer(Modifier.height(10.dp))
             // Неоценённые автозаписи сна (0) на график не идут — иначе каждая ночь без оценки рисуется провалом.
-            val miniValues = row.entries
+            val miniEntries = row.entries
                 .filter { row.tracker.type == TrackerType.WEIGHT || it.value > 0 }
-                .take(miniPoints).reversed().map { it.value }
+                .take(miniPoints).reversed()
+            val miniValues = miniEntries.map { it.value }
+            val miniExtra = if (row.tracker.type == TrackerType.PRESSURE) pressureSeries(miniEntries) else emptyList()
             LineChart(
                 values = miniValues,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 strokeWidth = 4f,
                 showPoints = false,
-                range = chartRange(row.tracker.type, miniValues),
+                range = chartRange(row.tracker.type, miniValues + miniExtra.flatMap { it.first }),
                 smooth = smoothCharts,
+                extraSeries = miniExtra,
             )
         }
     }
@@ -807,7 +830,7 @@ fun TrackerDetailScreen(
     if (showAdd) AddEntryDialog(tracker = tracker, lastValue = row.entries.firstOrNull()?.value, onSave = { vm.addTrackerEntry(it) }, onDismiss = { showAdd = false })
     deleteEntry?.let { entry ->
         ConfirmDeleteDialog(
-            title = trimNum(entry.value) + " · " + formatNoteTime(entry.atMillis),
+            title = (if (tracker.type == TrackerType.PRESSURE) pressureText(entry) else trimNum(entry.value)) + " · " + formatNoteTime(entry.atMillis),
             onConfirm = {
                 vm.deleteTrackerEntry(entry.id) { snapshot ->
                     snapshot?.let { saved ->
@@ -927,9 +950,16 @@ fun TrackerDetailScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatChip(s.minLabel, values.minOrNull()?.let { trimNum(it) } ?: "—", Modifier.weight(1f))
-                            StatChip(s.maxLabel, values.maxOrNull()?.let { trimNum(it) } ?: "—", Modifier.weight(1f))
-                            StatChip(s.avgLabel, if (values.isEmpty()) "—" else trimNum(values.average()), Modifier.weight(1f))
+                            if (tracker.type == TrackerType.PRESSURE) {
+                                fun avg(list: List<Number>) = list.takeIf { it.isNotEmpty() }?.map { it.toDouble() }?.average()?.roundToInt()?.toString() ?: "—"
+                                StatChip(s.avgLabel, avg(values) + "/" + avg(shown.mapNotNull { it.diastolic }), Modifier.weight(1f))
+                                StatChip(s.maxLabel, shown.maxByOrNull { it.value }?.let { pressureText(it) } ?: "—", Modifier.weight(1f))
+                                StatChip(s.pulseLabel, avg(shown.mapNotNull { it.pulse }), Modifier.weight(1f))
+                            } else {
+                                StatChip(s.minLabel, values.minOrNull()?.let { trimNum(it) } ?: "—", Modifier.weight(1f))
+                                StatChip(s.maxLabel, values.maxOrNull()?.let { trimNum(it) } ?: "—", Modifier.weight(1f))
+                                StatChip(s.avgLabel, if (values.isEmpty()) "—" else trimNum(values.average()), Modifier.weight(1f))
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         val wakeValues = if (tracker.type == TrackerType.SLEEP) {
@@ -937,11 +967,15 @@ fun TrackerDetailScreen(
                         } else {
                             emptyList()
                         }
+                        val extraSeries = when {
+                            tracker.type == TrackerType.PRESSURE -> pressureSeries(shown)
+                            wakeValues.any { it > 0.0 } -> listOf(wakeValues to MaterialTheme.colorScheme.tertiary)
+                            else -> emptyList()
+                        }
                         LineChart(
                             values = values,
-                            extraValues = if (wakeValues.any { it > 0.0 }) wakeValues else emptyList(),
-                            extraColor = MaterialTheme.colorScheme.tertiary,
-                            range = chartRange(tracker.type, values),
+                            extraSeries = extraSeries,
+                            range = chartRange(tracker.type, values + extraSeries.flatMap { it.first }),
                             smooth = smoothCharts,
                             xLabels = shown.map { shortDate(it.atMillis) },
                             hollowPoints = shown.withIndex().filter { it.value.auto }.map { it.index }.toSet(),
@@ -953,6 +987,14 @@ fun TrackerDetailScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 LegendDot(MaterialTheme.colorScheme.primary, s.sleepQualityLabel)
                                 LegendDot(MaterialTheme.colorScheme.tertiary, s.wakeRatingLine)
+                            }
+                        }
+                        if (tracker.type == TrackerType.PRESSURE) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                LegendDot(MaterialTheme.colorScheme.primary, s.systolicLabel)
+                                LegendDot(MaterialTheme.colorScheme.tertiary, s.diastolicLabel)
+                                LegendDot(PULSE_COLOR, s.pulseLabel)
                             }
                         }
                         if (values.size < 2) {
@@ -1053,7 +1095,12 @@ fun TrackerDetailScreen(
                 item(key = "log-title") {
                     Text(s.logTitle, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
                 }
-                items(row.entries, key = { it.id }) { entry ->
+                if (tracker.type == TrackerType.PRESSURE) {
+                    val byDay = row.entries.groupBy { it.atMillis.toLdt().toLocalDate() }
+                    items(byDay.entries.toList(), key = { it.key.toEpochDay() }) { (day, dayEntries) ->
+                        PressureDayCard(day, dayEntries, onDelete = { deleteEntry = it })
+                    }
+                } else items(row.entries, key = { it.id }) { entry ->
                     EntryRow(
                         tracker = tracker,
                         entry = entry,
@@ -1073,6 +1120,44 @@ private fun LegendDot(color: Color, label: String) {
         Box(Modifier.size(8.dp).background(color, RoundedCornerShape(4.dp)))
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PressureDayCard(day: LocalDate, entries: List<TrackerEntry>, onDelete: (TrackerEntry) -> Unit) {
+    val s = Lang.s
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 8.dp)) {
+            Text(day.format(dtFmt), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(4.dp))
+            entries.sortedBy { it.atMillis }.forEachIndexed { i, entry ->
+                if (i > 0) HorizontalDivider(Modifier.padding(end = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Column(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { onDelete(entry) })) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            entry.atMillis.toLdt().format(tmFmt) + " —",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(pressureText(entry), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(12.dp))
+                        Text(pulseText(entry), style = MaterialTheme.typography.titleMedium, color = PULSE_COLOR, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { onDelete(entry) }) {
+                            Icon(Icons.Default.Close, contentDescription = s.delete, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    if (entry.note.isNotBlank()) {
+                        Text(
+                            entry.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1185,6 +1270,12 @@ fun AddEntryDialog(tracker: Tracker, lastValue: Double? = null, onSave: (Tracker
     // Вес меняется на 200–300 граммов: вводить его целиком с нуля каждый раз незачем.
     var weightText by remember { mutableStateOf(lastValue?.let { trimNum(it) } ?: "") }
     var rating by remember { mutableIntStateOf(3) }
+    var systolicInput by remember { mutableStateOf("") }
+    var diastolicInput by remember { mutableStateOf("") }
+    var pulseInput by remember { mutableStateOf("") }
+    val systolic = systolicInput.toIntOrNull()?.takeIf { it in 50..300 }
+    val diastolic = diastolicInput.toIntOrNull()?.takeIf { it in 30..200 }
+    val pulse = pulseInput.toIntOrNull()?.takeIf { it in 20..250 }
     var note by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now()) }
     var time by remember { mutableStateOf(LocalTime.now().withSecond(0).withNano(0)) }
@@ -1227,6 +1318,14 @@ fun AddEntryDialog(tracker: Tracker, lastValue: Double? = null, onSave: (Tracker
                 TrackerEntry(trackerId = tracker.id, atMillis = at, value = w, note = note.trim())
             }
             TrackerType.MOOD -> TrackerEntry(trackerId = tracker.id, atMillis = at, value = rating.toDouble(), note = note.trim())
+            TrackerType.PRESSURE -> TrackerEntry(
+                trackerId = tracker.id,
+                atMillis = at,
+                value = (systolic ?: return null).toDouble(),
+                diastolic = diastolic ?: return null,
+                pulse = pulse ?: return null,
+                note = note.trim(),
+            )
             else -> {
                 var start: Long? = null
                 var end: Long? = null
@@ -1268,6 +1367,25 @@ fun AddEntryDialog(tracker: Tracker, lastValue: Double? = null, onSave: (Tracker
                     TrackerType.MOOD -> {
                         Text(s.moodLabel, style = MaterialTheme.typography.titleSmall)
                         EmojiRating(rating) { rating = it }
+                    }
+                    TrackerType.PRESSURE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            Triple(s.systolicLabel, systolicInput, systolic) to { v: String -> systolicInput = v },
+                            Triple(s.diastolicLabel, diastolicInput, diastolic) to { v: String -> diastolicInput = v },
+                            Triple(s.pulseLabel, pulseInput, pulse) to { v: String -> pulseInput = v },
+                        ).forEach { (field, onChange) ->
+                            val (label, text, parsed) = field
+                            OutlinedTextField(
+                                value = text,
+                                onValueChange = { onChange(it.filter { c -> c.isDigit() }.take(3)) },
+                                label = { Text(label, maxLines = 1, softWrap = false) },
+                                isError = text.isNotEmpty() && parsed == null,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                colors = fieldColors(),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                     else -> {
                         Text(s.sleepQualityLabel, style = MaterialTheme.typography.titleSmall)
@@ -1344,8 +1462,11 @@ fun AddEntryDialog(tracker: Tracker, lastValue: Double? = null, onSave: (Tracker
                         onDismiss()
                     }
                 },
-                enabled = tracker.type != TrackerType.WEIGHT ||
-                    weightText.replace(',', '.').toDoubleOrNull()?.let { it in 1.0..500.0 } == true,
+                enabled = when (tracker.type) {
+                    TrackerType.WEIGHT -> weightText.replace(',', '.').toDoubleOrNull()?.let { it in 1.0..500.0 } == true
+                    TrackerType.PRESSURE -> systolic != null && diastolic != null && pulse != null
+                    else -> true
+                },
             ) { Text(s.save) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },

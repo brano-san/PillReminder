@@ -20,7 +20,7 @@ class NotABackupException : Exception()
  */
 object Backup {
 
-    const val JSON_VERSION = 7
+    const val JSON_VERSION = 8
 
     /** Маркер своего файла: по нему импорт отличает бэкап от чужого JSON. */
     const val APP_MARKER = "doseday"
@@ -230,7 +230,9 @@ object Backup {
                             .put("awakenings", e.awakenings)
                             .put("tags", e.tags)
                             .put("wakeValue", e.wakeValue ?: JSONObject.NULL)
-                            .put("auto", e.auto),
+                            .put("auto", e.auto)
+                            .put("diastolic", e.diastolic ?: JSONObject.NULL)
+                            .put("pulse", e.pulse ?: JSONObject.NULL),
                     )
                 }
             },
@@ -453,6 +455,8 @@ object Backup {
                     tags = o.optString("tags"),
                     wakeValue = if (o.isNull("wakeValue")) null else o.getDouble("wakeValue"),
                     auto = o.optBoolean("auto", false),
+                    diastolic = if (o.isNull("diastolic")) null else o.getInt("diastolic"),
+                    pulse = if (o.isNull("pulse")) null else o.getInt("pulse"),
                 ),
             )
         }
@@ -495,7 +499,7 @@ object Backup {
 
     suspend fun trackersCsv(db: AppDatabase): String = buildString {
         val types = db.trackerDao().getAll().associate { it.id to it.type }
-        appendLine("tracker,timestamp,value,note,sleep_start,sleep_end,awakenings,tags,wake_value,auto")
+        appendLine("tracker,timestamp,value,note,sleep_start,sleep_end,awakenings,tags,wake_value,auto,diastolic,pulse")
         trackerEntriesAll(db).sortedBy { it.atMillis }.forEach { e ->
             appendLine(
                 listOf(
@@ -509,6 +513,8 @@ object Backup {
                     csv(e.tags),
                     e.wakeValue?.toString() ?: "",
                     e.auto.toString(),
+                    e.diastolic?.toString() ?: "",
+                    e.pulse?.toString() ?: "",
                 ).joinToString(","),
             )
         }
