@@ -76,6 +76,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -239,49 +240,46 @@ fun LineChart(
         if (hasXLabels) drawXLabels(xLabels, labelPad, chartWidth, labelColor)
         if (values.size < 2) return@Canvas
         val stepX = chartWidth / (values.size - 1)
-        val points = values.mapIndexed { i, v -> Offset(labelPad + stepX * i, yOf(v)) }
-        val path = Path()
-        path.moveTo(points.first().x, points.first().y)
-        if (smooth) {
-            // Кубические кривые с небольшим натяжением: линия мягкая, но идёт через сами точки,
-            // а не «мимо» них, как при сглаживании по серединам отрезков.
-            val tension = 0.2f
-            for (i in 0 until points.size - 1) {
-                val p0 = points[(i - 1).coerceAtLeast(0)]
-                val p1 = points[i]
-                val p2 = points[i + 1]
-                val p3 = points[(i + 2).coerceAtMost(points.size - 1)]
-                path.cubicTo(
-                    p1.x + (p2.x - p0.x) * tension,
-                    p1.y + (p2.y - p0.y) * tension,
-                    p2.x - (p3.x - p1.x) * tension,
-                    p2.y - (p3.y - p1.y) * tension,
-                    p2.x,
-                    p2.y,
-                )
+        fun drawSeries(series: List<Double>, seriesColor: Color) {
+            val points = series.mapIndexed { i, v -> Offset(labelPad + stepX * i, yOf(v)) }
+            val path = Path()
+            path.moveTo(points.first().x, points.first().y)
+            if (smooth) {
+                // Кубические кривые с небольшим натяжением: линия мягкая, но идёт через сами точки,
+                // а не «мимо» них, как при сглаживании по серединам отрезков.
+                val tension = 0.2f
+                for (i in 0 until points.size - 1) {
+                    val p0 = points[(i - 1).coerceAtLeast(0)]
+                    val p1 = points[i]
+                    val p2 = points[i + 1]
+                    val p3 = points[(i + 2).coerceAtMost(points.size - 1)]
+                    path.cubicTo(
+                        p1.x + (p2.x - p0.x) * tension,
+                        p1.y + (p2.y - p0.y) * tension,
+                        p2.x - (p3.x - p1.x) * tension,
+                        p2.y - (p3.y - p1.y) * tension,
+                        p2.x,
+                        p2.y,
+                    )
+                }
+            } else {
+                points.drop(1).forEach { path.lineTo(it.x, it.y) }
             }
-        } else {
-            points.drop(1).forEach { path.lineTo(it.x, it.y) }
-        }
-        drawPath(path, color, style = Stroke(width = strokeWidth))
-        // Вторая серия рисуется тем же способом, но тоньше и без точек.
-        extraSeries.filter { (extraValues, _) -> extraValues.size == values.size }.forEach { (extraValues, extraColor) ->
-            val extraPath = Path()
-            val extraPoints = extraValues.mapIndexed { i, v -> Offset(labelPad + stepX * i, yOf(v)) }
-            extraPath.moveTo(extraPoints.first().x, extraPoints.first().y)
-            extraPoints.drop(1).forEach { extraPath.lineTo(it.x, it.y) }
-            drawPath(extraPath, extraColor, style = Stroke(width = strokeWidth * 0.6f))
-        }
-        if (showPoints) {
-            values.forEachIndexed { i, v ->
-                val center = Offset(labelPad + stepX * i, yOf(v))
-                if (i in hollowPoints) {
-                    drawCircle(color, radius = strokeWidth * 1.6f, center = center, style = Stroke(width = strokeWidth * 0.7f))
-                } else {
-                    drawCircle(color, radius = strokeWidth * 1.4f, center = center)
+            drawPath(path, seriesColor, style = Stroke(width = strokeWidth))
+            if (showPoints) {
+                points.forEachIndexed { i, center ->
+                    if (i in hollowPoints) {
+                        drawCircle(seriesColor, radius = strokeWidth * 1.6f, center = center, style = Stroke(width = strokeWidth * 0.7f))
+                    } else {
+                        drawCircle(seriesColor, radius = strokeWidth * 1.4f, center = center)
+                    }
                 }
             }
         }
+        extraSeries.filter { (extraValues, _) -> extraValues.size == values.size }.forEach { (extraValues, extraColor) ->
+            drawSeries(extraValues, extraColor)
+        }
+        drawSeries(values, color)
     }
 }
 
@@ -445,6 +443,10 @@ private fun TrackerCard(row: TrackerRow, miniPoints: Int, onOpen: (Long) -> Unit
                 }
                 // «Записать» прямо из списка; настройки — внутри деталки.
                 FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = s.addValue) }
+            }
+            last?.note?.takeIf { it.isNotBlank() }?.let { lastNote ->
+                Spacer(Modifier.height(6.dp))
+                Text(lastNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(10.dp))
             // Неоценённые автозаписи сна (0) на график не идут — иначе каждая ночь без оценки рисуется провалом.
@@ -795,6 +797,7 @@ fun TrackerDetailScreen(
     var showBmiTable by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var deleteEntry by remember { mutableStateOf<TrackerEntry?>(null) }
+    var editEntry by remember { mutableStateOf<TrackerEntry?>(null) }
     // Записи, собранные кнопками, приходят без оценки — её можно поставить позже.
     var rateEntry by remember { mutableStateOf<TrackerEntry?>(null) }
     val smoothCharts = Settings(LocalContext.current).chartSmooth
@@ -828,6 +831,11 @@ fun TrackerDetailScreen(
 
     if (showBmiTable) BmiTableDialog(onDismiss = { showBmiTable = false })
     if (showAdd) AddEntryDialog(tracker = tracker, lastValue = row.entries.firstOrNull()?.value, onSave = { vm.addTrackerEntry(it) }, onDismiss = { showAdd = false })
+    editEntry?.let { entry ->
+        key(entry.id) {
+            AddEntryDialog(tracker = tracker, editing = entry, onSave = { vm.addTrackerEntry(it) }, onDismiss = { editEntry = null })
+        }
+    }
     deleteEntry?.let { entry ->
         ConfirmDeleteDialog(
             title = (if (tracker.type == TrackerType.PRESSURE) pressureText(entry) else trimNum(entry.value)) + " · " + formatNoteTime(entry.atMillis),
@@ -1098,7 +1106,7 @@ fun TrackerDetailScreen(
                 if (tracker.type == TrackerType.PRESSURE) {
                     val byDay = row.entries.groupBy { it.atMillis.toLdt().toLocalDate() }
                     items(byDay.entries.toList(), key = { it.key.toEpochDay() }) { (day, dayEntries) ->
-                        PressureDayCard(day, dayEntries, onDelete = { deleteEntry = it })
+                        PressureDayCard(day, dayEntries, onEdit = { editEntry = it }, onDelete = { deleteEntry = it })
                     }
                 } else items(row.entries, key = { it.id }) { entry ->
                     EntryRow(
@@ -1106,6 +1114,7 @@ fun TrackerDetailScreen(
                         entry = entry,
                         onLongPress = { deleteEntry = it },
                         onRate = { rateEntry = it },
+                        onEdit = { editEntry = it },
                     )
                 }
             }
@@ -1124,7 +1133,7 @@ private fun LegendDot(color: Color, label: String) {
 }
 
 @Composable
-private fun PressureDayCard(day: LocalDate, entries: List<TrackerEntry>, onDelete: (TrackerEntry) -> Unit) {
+private fun PressureDayCard(day: LocalDate, entries: List<TrackerEntry>, onEdit: (TrackerEntry) -> Unit, onDelete: (TrackerEntry) -> Unit) {
     val s = Lang.s
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 8.dp)) {
@@ -1132,7 +1141,7 @@ private fun PressureDayCard(day: LocalDate, entries: List<TrackerEntry>, onDelet
             Spacer(Modifier.height(4.dp))
             entries.sortedBy { it.atMillis }.forEachIndexed { i, entry ->
                 if (i > 0) HorizontalDivider(Modifier.padding(end = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Column(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { onDelete(entry) })) {
+                Column(Modifier.fillMaxWidth().combinedClickable(onClick = { onEdit(entry) }, onLongClick = { onDelete(entry) })) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             entry.atMillis.toLdt().format(tmFmt) + " —",
@@ -1178,11 +1187,12 @@ private fun EntryRow(
     entry: TrackerEntry,
     onLongPress: (TrackerEntry) -> Unit,
     onRate: (TrackerEntry) -> Unit = {},
+    onEdit: (TrackerEntry) -> Unit = {},
 ) {
     val s = Lang.s
     // Долгое нажатие оставлено, но есть и видимая кнопка: другого пути удалить запись не было,
     // и нигде об этом не говорилось.
-    Card(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { onLongPress(entry) })) {
+    Card(Modifier.fillMaxWidth().combinedClickable(onClick = { onEdit(entry) }, onLongClick = { onLongPress(entry) })) {
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -1265,31 +1275,39 @@ private fun BmiTableDialog(onDismiss: () -> Unit) {
 // ---------- Добавление записи ----------
 
 @Composable
-fun AddEntryDialog(tracker: Tracker, lastValue: Double? = null, onSave: (TrackerEntry) -> Unit, onDismiss: () -> Unit) {
+fun AddEntryDialog(
+    tracker: Tracker,
+    lastValue: Double? = null,
+    editing: TrackerEntry? = null,
+    onSave: (TrackerEntry) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val s = Lang.s
+    val editedAt = editing?.atMillis?.toLdt()
+    val editedSleepStart = editing?.sleepStart?.toLdt()
     // Вес меняется на 200–300 граммов: вводить его целиком с нуля каждый раз незачем.
-    var weightText by remember { mutableStateOf(lastValue?.let { trimNum(it) } ?: "") }
-    var rating by remember { mutableIntStateOf(3) }
-    var systolicInput by remember { mutableStateOf("") }
-    var diastolicInput by remember { mutableStateOf("") }
-    var pulseInput by remember { mutableStateOf("") }
+    var weightText by remember { mutableStateOf((editing?.value ?: lastValue)?.let { trimNum(it) } ?: "") }
+    var rating by remember { mutableIntStateOf(editing?.value?.toInt()?.takeIf { it in 1..5 } ?: 3) }
+    var systolicInput by remember { mutableStateOf(if (editing != null && tracker.type == TrackerType.PRESSURE) editing.value.roundToInt().toString() else "") }
+    var diastolicInput by remember { mutableStateOf(editing?.diastolic?.toString() ?: "") }
+    var pulseInput by remember { mutableStateOf(editing?.pulse?.toString() ?: "") }
     val systolic = systolicInput.toIntOrNull()?.takeIf { it in 50..300 }
     val diastolic = diastolicInput.toIntOrNull()?.takeIf { it in 30..200 }
     val pulse = pulseInput.toIntOrNull()?.takeIf { it in 20..250 }
-    var note by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now()) }
-    var time by remember { mutableStateOf(LocalTime.now().withSecond(0).withNano(0)) }
+    var note by remember { mutableStateOf(editing?.note ?: "") }
+    var date by remember { mutableStateOf(editedAt?.toLocalDate() ?: LocalDate.now()) }
+    var time by remember { mutableStateOf((editedAt?.toLocalTime() ?: LocalTime.now()).withSecond(0).withNano(0)) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
     // Сон: время лёг/встал — по желанию; по умолчанию вчера 23:00 → сегодня 07:00.
-    var withTimes by remember { mutableStateOf(false) }
-    var sleepStartDate by remember { mutableStateOf(LocalDate.now().minusDays(1)) }
-    var sleepStartTime by remember { mutableStateOf(LocalTime.of(23, 0)) }
-    var sleepEndTime by remember { mutableStateOf(LocalTime.of(7, 0)) }
-    var awakeningsText by remember { mutableStateOf("0") }
-    var wakeRating by remember { mutableIntStateOf(4) }
-    var tags by remember { mutableStateOf(setOf<String>()) }
+    var withTimes by remember { mutableStateOf(editedSleepStart != null && editing?.sleepEnd != null) }
+    var sleepStartDate by remember { mutableStateOf(editedSleepStart?.toLocalDate() ?: LocalDate.now().minusDays(1)) }
+    var sleepStartTime by remember { mutableStateOf(editedSleepStart?.toLocalTime()?.withSecond(0)?.withNano(0) ?: LocalTime.of(23, 0)) }
+    var sleepEndTime by remember { mutableStateOf(editing?.sleepEnd?.toLdt()?.toLocalTime()?.withSecond(0)?.withNano(0) ?: LocalTime.of(7, 0)) }
+    var awakeningsText by remember { mutableStateOf((editing?.awakenings ?: 0).toString()) }
+    var wakeRating by remember { mutableIntStateOf(editing?.wakeValue?.toInt()?.takeIf { it in 1..5 } ?: 4) }
+    var tags by remember { mutableStateOf(editing?.tags?.split(", ")?.filter { it.isNotBlank() }?.toSet() ?: setOf()) }
     var showSleepStartPicker by remember { mutableStateOf(false) }
     var showSleepEndPicker by remember { mutableStateOf(false) }
 
@@ -1458,7 +1476,7 @@ fun AddEntryDialog(tracker: Tracker, lastValue: Double? = null, onSave: (Tracker
             TextButton(
                 onClick = {
                     buildEntry()?.let {
-                        onSave(it)
+                        onSave(if (editing != null) it.copy(id = editing.id, auto = editing.auto) else it)
                         onDismiss()
                     }
                 },

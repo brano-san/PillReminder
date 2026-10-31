@@ -210,8 +210,9 @@
 - Заметки в списке группируются по давности (`ageGroup`: Сегодня/Вчера/7 дней/30 дней/Давно).
 - Графики трекеров: `LineChart(range = chartRange(type, values), smooth = Settings.chartSmooth)`; доп. линии — `extraSeries`
   (пробуждение у сна, нижнее и пульс у давления — `pressureSeries`), в `chartRange` передаются все серии.
+  Сетка рисуется всегда (в мини-режиме пунктиром), шкала оценок фиксирована 0–5. Все серии рисует один `drawSeries`.
 - Давление: `value` = верхнее, `diastolic`/`pulse` — отдельные поля; печать — только `pressureText`/`pulseText`.
-  Сетка рисуется всегда (в мини-режиме пунктиром), шкала оценок фиксирована 0–5.
+- Правка записи трекера — `AddEntryDialog(editing = entry)`: сохраняет `id` и `auto` исходной записи.
 - Тема — статичная палитра в `ui/theme/Theme.kt`, динамические цвета отключены намеренно;
   `NavigationBar(containerColor = surface, tonalElevation = 0.dp)`. Выбор «как в системе / светлая / тёмная» живёт
   в `ThemeMode.code` (память процесса, как `Lang.code`): значение приходит из `Settings.theme` в `App.onCreate`,
