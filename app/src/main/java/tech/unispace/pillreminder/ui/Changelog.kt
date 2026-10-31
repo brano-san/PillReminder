@@ -16,6 +16,16 @@ data class ReleaseNotes(
 
 val CHANGELOG: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "1.4.1",
+        date = "31.10.2026",
+        ru = listOf(
+            "Записи трекеров можно править: тап по записи открывает её значения. Заметка последней записи видна прямо на карточке трекера, а линии графика давления выглядят одинаково.",
+        ),
+        en = listOf(
+            "Tracker entries can be edited: tap an entry to open its values. The latest entry's note shows right on the tracker card, and the blood pressure chart lines now look the same.",
+        ),
+    ),
+    ReleaseNotes(
         version = "1.4.0",
         date = "27.10.2026",
         ru = listOf(
