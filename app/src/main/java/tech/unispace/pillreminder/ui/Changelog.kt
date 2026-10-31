@@ -16,6 +16,16 @@ data class ReleaseNotes(
 
 val CHANGELOG: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "1.4.3",
+        date = "31.10.2026",
+        ru = listOf(
+            "Нижняя панель вкладок и кнопки «Сон», «Еда», «+ Таблетка» и другие кнопки добавления стали ниже и занимают меньше места.",
+        ),
+        en = listOf(
+            "The bottom tab bar and the Sleep, Ate, + Pill and other add buttons are shorter and take less space.",
+        ),
+    ),
+    ReleaseNotes(
         version = "1.4.2",
         date = "31.10.2026",
         ru = listOf(
