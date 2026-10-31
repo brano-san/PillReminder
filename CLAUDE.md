@@ -212,6 +212,7 @@
   (пробуждение у сна, нижнее и пульс у давления — `pressureSeries`), в `chartRange` передаются все серии.
   Сетка рисуется всегда (в мини-режиме пунктиром), шкала оценок фиксирована 0–5. Все серии рисует один `drawSeries`.
 - Давление: `value` = верхнее, `diastolic`/`pulse` — отдельные поля; печать — только `pressureText`/`pulseText`.
+- Таблица утро/вечер у давления — только чистая `pressureTable`/`averagePressure` (data/PressureTable.kt, тест `PressureTableTest`).
 - Правка записи трекера — `AddEntryDialog(editing = entry)`: сохраняет `id` и `auto` исходной записи.
 - Тема — статичная палитра в `ui/theme/Theme.kt`, динамические цвета отключены намеренно;
   `NavigationBar(containerColor = surface, tonalElevation = 0.dp)`. Выбор «как в системе / светлая / тёмная» живёт

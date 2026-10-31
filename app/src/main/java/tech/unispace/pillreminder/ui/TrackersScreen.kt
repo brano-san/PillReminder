@@ -101,7 +101,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tech.unispace.pillreminder.alarm.MAX_ASK_TIMES
 import tech.unispace.pillreminder.alarm.trackerDisplayName
+import tech.unispace.pillreminder.data.PressureCell
+import tech.unispace.pillreminder.data.PressureDay
 import tech.unispace.pillreminder.data.Settings
+import tech.unispace.pillreminder.data.averagePressure
+import tech.unispace.pillreminder.data.pressureTable
 import tech.unispace.pillreminder.data.Tracker
 import tech.unispace.pillreminder.data.TrackerEntry
 import tech.unispace.pillreminder.data.TrackerType
@@ -1022,6 +1026,10 @@ fun TrackerDetailScreen(
                 }
             }
 
+            if (tracker.type == TrackerType.PRESSURE) {
+                item(key = "pressure-table") { PressureTableCard(pressureTable(row.entries)) }
+            }
+
             if (tracker.type == TrackerType.SLEEP) {
                 item(key = "sleep-advice") {
                     Card(Modifier.fillMaxWidth()) {
@@ -1129,6 +1137,52 @@ private fun LegendDot(color: Color, label: String) {
         Box(Modifier.size(8.dp).background(color, RoundedCornerShape(4.dp)))
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private val tableDateFmt = DateTimeFormatter.ofPattern("dd.MM", Locale.ROOT)
+
+private fun pressureCellText(cell: PressureCell?): String =
+    cell?.let { "${it.systolic}/${it.diastolic} / ${it.pulse ?: "—"}" } ?: "—"
+
+@Composable
+private fun PressureTableCard(days: List<PressureDay>) {
+    val s = Lang.s
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    @Composable
+    fun TableRow(date: String, morning: String, evening: String, header: Boolean = false) {
+        val style = if (header) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium
+        val color = if (header) muted else MaterialTheme.colorScheme.onSurface
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(date, style = style, color = color, modifier = Modifier.weight(0.7f), maxLines = 1, softWrap = false)
+            Text(morning, style = style, color = color, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
+            Text(evening, style = style, color = color, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
+        }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(s.pressureTableTitle, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(8.dp))
+            if (days.isEmpty()) {
+                Text(s.repNoData, style = MaterialTheme.typography.bodyMedium, color = muted)
+                return@Column
+            }
+            TableRow(s.pressureTableDate, s.pressureTableMorning, s.pressureTableEvening, header = true)
+            HorizontalDivider()
+            days.forEach { day -> TableRow(day.date.format(tableDateFmt), pressureCellText(day.morning), pressureCellText(day.evening)) }
+            HorizontalDivider()
+            Spacer(Modifier.height(6.dp))
+            Text(
+                s.pressureAvgMorning + ": " + pressureCellText(averagePressure(days.mapNotNull { it.morning })),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                s.pressureAvgEvening + ": " + pressureCellText(averagePressure(days.mapNotNull { it.evening })),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 

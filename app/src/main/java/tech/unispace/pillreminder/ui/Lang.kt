@@ -320,6 +320,12 @@ interface S {
     val systolicLabel: String
     val diastolicLabel: String
     val pulseLabel: String
+    val pressureTableTitle: String
+    val pressureTableDate: String
+    val pressureTableMorning: String
+    val pressureTableEvening: String
+    val pressureAvgMorning: String
+    val pressureAvgEvening: String
     val newTracker: String
     val editTracker: String
     val remindSwitch: String
@@ -1322,6 +1328,12 @@ object RU : S {
     override val systolicLabel = "Верхнее"
     override val diastolicLabel = "Нижнее"
     override val pulseLabel = "Пульс"
+    override val pressureTableTitle = "Утро и вечер"
+    override val pressureTableDate = "Дата"
+    override val pressureTableMorning = "Утро (АД / ЧСС)"
+    override val pressureTableEvening = "Вечер (АД / ЧСС)"
+    override val pressureAvgMorning = "Среднее утро"
+    override val pressureAvgEvening = "Среднее вечер"
     override val newTracker = "Новый трекер"
     override val editTracker = "Настроить трекер"
     override val remindSwitch = "Напоминать уведомлением"
@@ -2360,6 +2372,12 @@ object EN : S {
     override val systolicLabel = "Systolic"
     override val diastolicLabel = "Diastolic"
     override val pulseLabel = "Pulse"
+    override val pressureTableTitle = "Morning and evening"
+    override val pressureTableDate = "Date"
+    override val pressureTableMorning = "Morning (BP / HR)"
+    override val pressureTableEvening = "Evening (BP / HR)"
+    override val pressureAvgMorning = "Average morning"
+    override val pressureAvgEvening = "Average evening"
     override val newTracker = "New tracker"
     override val editTracker = "Tracker settings"
     override val remindSwitch = "Remind with a notification"
