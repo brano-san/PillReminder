@@ -16,6 +16,16 @@ data class ReleaseNotes(
 
 val CHANGELOG: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "1.4.2",
+        date = "31.10.2026",
+        ru = listOf(
+            "В окне давления появилась компактная таблица для кардиолога: дата, утро и вечер (АД / ЧСС), несколько замеров за период усредняются, внизу — средние за утро и за вечер.",
+        ),
+        en = listOf(
+            "The blood pressure screen has a compact table for the cardiologist: date, morning and evening (BP / HR), several readings in one period are averaged, with morning and evening averages below.",
+        ),
+    ),
+    ReleaseNotes(
         version = "1.4.1",
         date = "31.10.2026",
         ru = listOf(
