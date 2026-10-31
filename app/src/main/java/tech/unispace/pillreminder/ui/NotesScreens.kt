@@ -223,7 +223,8 @@ fun RecordsScreen(
             text = { Text(listOf(s.noteFab, s.visitFab, s.libraryFab)[pager.currentPage]) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
+                .padding(end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 12.dp)
+                .height(48.dp),
         )
     }
 }
@@ -312,6 +313,7 @@ fun LibraryScreen(
                 onClick = onAdd,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text(s.libraryFab) },
+                modifier = Modifier.height(48.dp),
             )
         },
     ) { padding ->

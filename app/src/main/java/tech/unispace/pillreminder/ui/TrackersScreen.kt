@@ -903,6 +903,7 @@ fun TrackerDetailScreen(
                 onClick = { showAdd = true },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text(s.addValue) },
+                modifier = Modifier.height(48.dp),
             )
         },
     ) { padding ->

@@ -431,7 +431,7 @@ fun HomeScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 96.dp,
+                bottom = contentPadding.calculateBottomPadding() + 80.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -545,7 +545,7 @@ fun HomeScreen(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -554,7 +554,7 @@ fun HomeScreen(
                     Button(
                         onClick = { wakeUpChecked() },
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f).height(56.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
                     ) {
                         Icon(Icons.Default.WbSunny, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -568,7 +568,7 @@ fun HomeScreen(
                         onClick = { confirmBedtime = true },
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp),
-                        modifier = Modifier.weight(1f).height(56.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
                     ) {
                         Icon(Icons.Default.Bedtime, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -589,7 +589,7 @@ fun HomeScreen(
                         },
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp),
-                        modifier = Modifier.weight(1f).height(56.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
                     ) {
                         Icon(Icons.Default.Restaurant, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -606,13 +606,14 @@ fun HomeScreen(
                     onClick = onAdd,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text(s.pillFab, maxLines = 1, softWrap = false) },
+                    modifier = Modifier.height(48.dp),
                 )
             }
         }
 
         SnackbarHost(
             hostState = snackbars,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding() + 84.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding() + 68.dp),
         )
     }
 }

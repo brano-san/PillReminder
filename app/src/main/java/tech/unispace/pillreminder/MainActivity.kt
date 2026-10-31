@@ -33,6 +33,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
@@ -298,7 +300,12 @@ private fun AppRoot(openScreen: String? = null, onScreenShown: () -> Unit = {}) 
         bottomBar = {
             if (showBar) {
                 // Цвет панели = цвет поверхности: без отдельной серой полосы снизу.
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                val systemBarInset = NavigationBarDefaults.windowInsets.asPaddingValues().calculateBottomPadding()
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.height(NAV_BAR_HEIGHT + systemBarInset),
+                ) {
                     TabItem(nav, route, ROUTE_HOME, Icons.Default.Home, s.tabPills)
                     TabItem(nav, route, ROUTE_RECORDS, Icons.AutoMirrored.Filled.Notes, s.tabNotes)
                     TabItem(nav, route, ROUTE_TRACKERS, Icons.AutoMirrored.Filled.TrendingUp, s.tabTrackers)
@@ -522,6 +529,8 @@ private fun AppRoot(openScreen: String? = null, onScreenShown: () -> Unit = {}) 
         }
     }
 }
+
+private val NAV_BAR_HEIGHT = 64.dp
 
 @Composable
 private fun RowScope.TabItem(nav: NavHostController, current: String?, route: String, icon: ImageVector, label: String) {
