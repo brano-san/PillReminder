@@ -324,6 +324,15 @@ interface S {
     val pressureTableDate: String
     val pressureTableMorning: String
     val pressureTableEvening: String
+    val pressureDayHint: String
+    val pressureAverages: String
+    val pressureAllReadings: String
+    val pressureDivider: String
+    val pressureDividerLabel: String
+    val pressureDividerExample: String
+    fun pressureDividerFrom(date: String): String
+    fun pressureAddFor(date: String): String
+    fun pressureNightDate(date: String): String
     val pressureAvgMorning: String
     val pressureAvgEvening: String
     val newTracker: String
@@ -1332,8 +1341,17 @@ object RU : S {
     override val pressureTableDate = "Дата"
     override val pressureTableMorning = "Утро (АД / ЧСС)"
     override val pressureTableEvening = "Вечер (АД / ЧСС)"
-    override val pressureAvgMorning = "Среднее утро"
-    override val pressureAvgEvening = "Среднее вечер"
+    override val pressureDayHint = "Утро с 06:00 до 17:59, вечер с 18:00 до 05:59. Повторные замеры усредняются за каждый период."
+    override val pressureAverages = "Средние"
+    override val pressureAllReadings = "Все замеры"
+    override val pressureDivider = "Разделитель"
+    override val pressureDividerLabel = "Подпись (необязательно)"
+    override val pressureDividerExample = "Начало курса"
+    override fun pressureDividerFrom(date: String) = "С $date"
+    override fun pressureAddFor(date: String) = "Добавить замер за $date"
+    override fun pressureNightDate(date: String) = "Вечер за $date"
+    override val pressureAvgMorning = "Среднее за утро"
+    override val pressureAvgEvening = "Среднее за вечер"
     override val newTracker = "Новый трекер"
     override val editTracker = "Настроить трекер"
     override val remindSwitch = "Напоминать уведомлением"
@@ -2376,6 +2394,15 @@ object EN : S {
     override val pressureTableDate = "Date"
     override val pressureTableMorning = "Morning (BP / HR)"
     override val pressureTableEvening = "Evening (BP / HR)"
+    override val pressureDayHint = "Morning runs from 06:00 to 17:59 and evening from 18:00 to 05:59. Readings are averaged within each period."
+    override val pressureAverages = "Averages"
+    override val pressureAllReadings = "All readings"
+    override val pressureDivider = "Divider"
+    override val pressureDividerLabel = "Label (optional)"
+    override val pressureDividerExample = "Started treatment"
+    override fun pressureDividerFrom(date: String) = "From $date"
+    override fun pressureAddFor(date: String) = "Add reading for $date"
+    override fun pressureNightDate(date: String) = "Evening of $date"
     override val pressureAvgMorning = "Average morning"
     override val pressureAvgEvening = "Average evening"
     override val newTracker = "New tracker"

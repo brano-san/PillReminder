@@ -2,36 +2,46 @@ package tech.unispace.pillreminder.data
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
 data class PressureCell(val systolic: Int, val diastolic: Int, val pulse: Int?)
 
-data class PressureDay(val date: LocalDate, val morning: PressureCell?, val evening: PressureCell?)
+data class PressureDay(
+    val date: LocalDate,
+    val morningEntries: List<TrackerEntry>,
+    val eveningEntries: List<TrackerEntry>,
+    val dividers: List<PressureDivider> = emptyList(),
+) {
+    val entries = morningEntries + eveningEntries
+    val morning = averageCell(morningEntries)
+    val evening = averageCell(eveningEntries)
+}
 
-const val PRESSURE_MORNING_END_HOUR = 12
-const val PRESSURE_EVENING_START_HOUR = 18
-const val PRESSURE_NIGHT_END_HOUR = 5
+const val PRESSURE_DAY_START_HOUR = 6
+private const val PRESSURE_EVENING_START_HOUR = 18
 
-private enum class Period { MORNING, EVENING }
+fun pressureDate(at: LocalDateTime): LocalDate = at.minusHours(PRESSURE_DAY_START_HOUR.toLong()).toLocalDate()
 
-fun pressureTable(entries: List<TrackerEntry>, zone: ZoneId = ZoneId.systemDefault()): List<PressureDay> {
-    val byDayAndPeriod = entries.filter { it.diastolic != null }.mapNotNull { entry ->
-        val at = Instant.ofEpochMilli(entry.atMillis).atZone(zone).toLocalDateTime()
-        when {
-            at.hour < PRESSURE_NIGHT_END_HOUR -> Triple(at.toLocalDate().minusDays(1), Period.EVENING, entry)
-            at.hour < PRESSURE_MORNING_END_HOUR -> Triple(at.toLocalDate(), Period.MORNING, entry)
-            at.hour >= PRESSURE_EVENING_START_HOUR -> Triple(at.toLocalDate(), Period.EVENING, entry)
-            else -> null
-        }
-    }.groupBy({ it.first to it.second }, { it.third })
+/** Ночной замер за выбранный день фактически сделан на следующую календарную дату. */
+fun pressureDateTime(day: LocalDate, time: LocalTime): LocalDateTime =
+    (if (time.hour < PRESSURE_DAY_START_HOUR) day.plusDays(1) else day).atTime(time)
 
-    return byDayAndPeriod.keys.map { it.first }.distinct().sortedDescending().map { date ->
-        PressureDay(
-            date = date,
-            morning = byDayAndPeriod[date to Period.MORNING]?.let(::averageCell),
-            evening = byDayAndPeriod[date to Period.EVENING]?.let(::averageCell),
-        )
+/** Таблица и журнал используют одни и те же замеры, включая ночные до 06:00. */
+fun pressureTable(
+    entries: List<TrackerEntry>,
+    zone: ZoneId = ZoneId.systemDefault(),
+    dividers: List<PressureDivider> = emptyList(),
+): List<PressureDay> {
+    val byDay = entries.sortedWith(compareBy({ it.atMillis }, { it.id }))
+        .groupBy { pressureDate(Instant.ofEpochMilli(it.atMillis).atZone(zone).toLocalDateTime()) }
+    val boundaries = dividers.groupBy { LocalDate.ofEpochDay(it.dayEpochDay) }
+    return (byDay.keys + boundaries.keys).sortedDescending().map { date ->
+        val eveningStart = date.atTime(PRESSURE_EVENING_START_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+        val (morning, evening) = byDay[date].orEmpty().partition { it.atMillis < eveningStart }
+        PressureDay(date, morning, evening, boundaries[date].orEmpty())
     }
 }
 
@@ -45,5 +55,7 @@ fun averagePressure(cells: List<PressureCell>): PressureCell? {
 }
 
 private fun averageCell(entries: List<TrackerEntry>): PressureCell? = averagePressure(
-    entries.map { PressureCell(it.value.roundToInt(), it.diastolic!!, it.pulse) },
+    entries.mapNotNull { entry ->
+        entry.diastolic?.let { PressureCell(entry.value.roundToInt(), it, entry.pulse) }
+    },
 )

@@ -20,7 +20,7 @@ class NotABackupException : Exception()
  */
 object Backup {
 
-    const val JSON_VERSION = 8
+    const val JSON_VERSION = 9
 
     /** Маркер своего файла: по нему импорт отличает бэкап от чужого JSON. */
     const val APP_MARKER = "doseday"
@@ -233,6 +233,20 @@ object Backup {
                             .put("auto", e.auto)
                             .put("diastolic", e.diastolic ?: JSONObject.NULL)
                             .put("pulse", e.pulse ?: JSONObject.NULL),
+                    )
+                }
+            },
+        )
+
+        root.put(
+            "pressureDividers",
+            JSONArray().apply {
+                db.trackerDao().getPressureDividers().forEach { divider ->
+                    put(
+                        JSONObject()
+                            .put("trackerId", divider.trackerId)
+                            .put("dayEpochDay", divider.dayEpochDay)
+                            .put("label", divider.label),
                     )
                 }
             },
@@ -457,6 +471,19 @@ object Backup {
                     auto = o.optBoolean("auto", false),
                     diastolic = if (o.isNull("diastolic")) null else o.getInt("diastolic"),
                     pulse = if (o.isNull("pulse")) null else o.getInt("pulse"),
+                ),
+            )
+        }
+
+        val dividers = root.optJSONArray("pressureDividers") ?: JSONArray()
+        for (i in 0 until dividers.length()) {
+            val o = dividers.getJSONObject(i)
+            val trackerId = trackerIdMap[o.getLong("trackerId")] ?: continue
+            db.trackerDao().upsertPressureDivider(
+                PressureDivider(
+                    trackerId = trackerId,
+                    dayEpochDay = LocalDate.ofEpochDay(o.getLong("dayEpochDay")).toEpochDay(),
+                    label = o.optString("label"),
                 ),
             )
         }

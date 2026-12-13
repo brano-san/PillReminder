@@ -300,6 +300,15 @@ data class TrackerEntry(
     val pulse: Int? = null,
 )
 
+/** Граница лечения в таблице давления. Дата сохраняется даже без замеров за этот день. */
+@Entity(tableName = "pressure_dividers", indices = [Index("trackerId")])
+data class PressureDivider(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val trackerId: Long,
+    val dayEpochDay: Long,
+    val label: String = "",
+)
+
 /** Приём пищи: нужен для правила «пить через N минут после еды». */
 @Entity(tableName = "meals")
 data class MealEvent(

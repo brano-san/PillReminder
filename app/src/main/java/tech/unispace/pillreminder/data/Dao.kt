@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -262,4 +263,26 @@ interface TrackerDao {
 
     @Query("DELETE FROM tracker_entries WHERE trackerId = :trackerId")
     suspend fun deleteEntriesOf(trackerId: Long)
+
+    @Query("SELECT * FROM pressure_dividers ORDER BY dayEpochDay DESC, id DESC")
+    fun observePressureDividers(): Flow<List<PressureDivider>>
+
+    @Query("SELECT * FROM pressure_dividers ORDER BY id")
+    suspend fun getPressureDividers(): List<PressureDivider>
+
+    @Upsert
+    suspend fun upsertPressureDivider(divider: PressureDivider)
+
+    @Delete
+    suspend fun deletePressureDivider(divider: PressureDivider)
+
+    @Query("DELETE FROM pressure_dividers WHERE trackerId = :trackerId")
+    suspend fun deletePressureDividersOf(trackerId: Long)
+
+    @Transaction
+    suspend fun deleteWithHistory(trackerId: Long) {
+        deletePressureDividersOf(trackerId)
+        deleteEntriesOf(trackerId)
+        delete(trackerId)
+    }
 }

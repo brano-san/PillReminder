@@ -29,9 +29,10 @@ class Converters {
         MedLibraryEntry::class,
         Tracker::class,
         TrackerEntry::class,
+        PressureDivider::class,
         MealEvent::class,
     ],
-    version = 7,
+    version = AppDatabase.LATEST_VERSION,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -49,7 +50,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Текущая версия схемы — одно место для @Database и для теста миграций. */
-        const val LATEST_VERSION = 7
+        const val LATEST_VERSION = 8
 
         @Volatile
         private var instance: AppDatabase? = null
@@ -131,8 +132,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pressure_dividers` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `trackerId` INTEGER NOT NULL, " +
+                        "`dayEpochDay` INTEGER NOT NULL, `label` TEXT NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pressure_dividers_trackerId` ON `pressure_dividers` (`trackerId`)")
+            }
+        }
+
         val MIGRATIONS: Array<Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(

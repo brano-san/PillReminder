@@ -39,6 +39,7 @@ import tech.unispace.pillreminder.data.MealEvent
 import tech.unispace.pillreminder.data.Note
 import tech.unispace.pillreminder.data.Report
 import tech.unispace.pillreminder.data.Tracker
+import tech.unispace.pillreminder.data.PressureDivider
 import tech.unispace.pillreminder.data.TrackerEntry
 import tech.unispace.pillreminder.data.WakeEvent
 import tech.unispace.pillreminder.data.courseEndDay
@@ -189,6 +190,7 @@ fun heatMarks(doses: List<Dose>, now: Long, graceMs: Long = OVERDUE_GRACE_MS): L
 data class TrackerRow(
     val tracker: Tracker,
     val entries: List<TrackerEntry>,
+    val pressureDividers: List<PressureDivider> = emptyList(),
 )
 
 data class HeatmapState(
@@ -472,11 +474,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val trackerRows: StateFlow<List<TrackerRow>> = combine(
         db.trackerDao().observeAll(),
         db.trackerDao().observeEntries(),
-    ) { trackers, entries ->
+        db.trackerDao().observePressureDividers(),
+    ) { trackers, entries, dividers ->
         trackers.map { tracker ->
             TrackerRow(
                 tracker = tracker,
                 entries = entries.filter { it.trackerId == tracker.id },
+                pressureDividers = dividers.filter { it.trackerId == tracker.id },
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -493,10 +497,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteTracker(id: Long, onDone: () -> Unit = {}) = viewModelScope.launch(io) {
-        db.trackerDao().deleteEntriesOf(id)
-        db.trackerDao().delete(id)
+        db.trackerDao().deleteWithHistory(id)
         TrackerAlarms.reschedule(getApplication(), db)
         ui { onDone() }
+    }
+
+    fun savePressureDivider(divider: PressureDivider) = viewModelScope.launch(io) {
+        db.trackerDao().upsertPressureDivider(divider)
+    }
+
+    fun deletePressureDivider(divider: PressureDivider) = viewModelScope.launch(io) {
+        db.trackerDao().deletePressureDivider(divider)
     }
 
     fun addTrackerEntry(entry: TrackerEntry, onDone: () -> Unit = {}) = viewModelScope.launch(io) {

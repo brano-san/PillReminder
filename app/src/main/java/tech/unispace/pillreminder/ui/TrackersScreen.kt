@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,6 +37,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MonitorWeight
@@ -81,6 +85,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,7 +99,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,8 +110,11 @@ import tech.unispace.pillreminder.alarm.MAX_ASK_TIMES
 import tech.unispace.pillreminder.alarm.trackerDisplayName
 import tech.unispace.pillreminder.data.PressureCell
 import tech.unispace.pillreminder.data.PressureDay
+import tech.unispace.pillreminder.data.PressureDivider
 import tech.unispace.pillreminder.data.Settings
 import tech.unispace.pillreminder.data.averagePressure
+import tech.unispace.pillreminder.data.pressureDate
+import tech.unispace.pillreminder.data.pressureDateTime
 import tech.unispace.pillreminder.data.pressureTable
 import tech.unispace.pillreminder.data.Tracker
 import tech.unispace.pillreminder.data.TrackerEntry
@@ -793,6 +803,12 @@ fun TrackerDetailScreen(
         return
     }
     val tracker = row.tracker
+    val zone = ZoneId.systemDefault()
+    val pressureDays = remember(row.entries, row.pressureDividers, tracker.type, zone) {
+        if (tracker.type == TrackerType.PRESSURE) pressureTable(row.entries, zone, row.pressureDividers) else emptyList()
+    }
+    val logDays = remember(pressureDays) { pressureDays.filter { it.entries.isNotEmpty() } }
+    var showAllInLog by rememberSaveable(trackerId) { mutableStateOf(true) }
 
     var window by remember { mutableIntStateOf(10) }
     var windowMenu by remember { mutableStateOf(false) }
@@ -800,6 +816,8 @@ fun TrackerDetailScreen(
     var customText by remember { mutableStateOf("") }
     var showBmiTable by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
+    var addForDay by remember { mutableStateOf<LocalDate?>(null) }
+    var editDivider by remember { mutableStateOf<PressureDivider?>(null) }
     var deleteEntry by remember { mutableStateOf<TrackerEntry?>(null) }
     var editEntry by remember { mutableStateOf<TrackerEntry?>(null) }
     // Записи, собранные кнопками, приходят без оценки — её можно поставить позже.
@@ -834,7 +852,26 @@ fun TrackerDetailScreen(
     val values = shown.map { it.value }
 
     if (showBmiTable) BmiTableDialog(onDismiss = { showBmiTable = false })
-    if (showAdd) AddEntryDialog(tracker = tracker, lastValue = row.entries.firstOrNull()?.value, onSave = { vm.addTrackerEntry(it) }, onDismiss = { showAdd = false })
+    if (showAdd || addForDay != null) {
+        AddEntryDialog(
+            tracker = tracker,
+            lastValue = row.entries.firstOrNull()?.value,
+            initialPressureDay = addForDay,
+            onSave = { vm.addTrackerEntry(it) },
+            onDismiss = {
+                showAdd = false
+                addForDay = null
+            },
+        )
+    }
+    editDivider?.let { divider ->
+        PressureDividerDialog(
+            divider = divider,
+            onSave = { vm.savePressureDivider(it) },
+            onDelete = { vm.deletePressureDivider(divider) },
+            onDismiss = { editDivider = null },
+        )
+    }
     editEntry?.let { entry ->
         key(entry.id) {
             AddEntryDialog(tracker = tracker, editing = entry, onSave = { vm.addTrackerEntry(it) }, onDismiss = { editEntry = null })
@@ -1028,7 +1065,18 @@ fun TrackerDetailScreen(
             }
 
             if (tracker.type == TrackerType.PRESSURE) {
-                item(key = "pressure-table") { PressureTableCard(pressureTable(row.entries)) }
+                item(key = "pressure-table") {
+                    PressureTableCard(
+                        days = pressureDays,
+                        onAddDivider = {
+                            editDivider = PressureDivider(
+                                trackerId = tracker.id,
+                                dayEpochDay = pressureDate(LocalDateTime.now()).toEpochDay(),
+                            )
+                        },
+                        onEditDivider = { editDivider = it },
+                    )
+                }
             }
 
             if (tracker.type == TrackerType.SLEEP) {
@@ -1110,12 +1158,22 @@ fun TrackerDetailScreen(
                 }
             } else {
                 item(key = "log-title") {
-                    Text(s.logTitle, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+                    Column(Modifier.padding(top = 6.dp)) {
+                        Text(s.logTitle, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        if (tracker.type == TrackerType.PRESSURE) {
+                            PressureViewPicker(showAllInLog) { showAllInLog = it }
+                        }
+                    }
                 }
                 if (tracker.type == TrackerType.PRESSURE) {
-                    val byDay = row.entries.groupBy { it.atMillis.toLdt().toLocalDate() }
-                    items(byDay.entries.toList(), key = { it.key.toEpochDay() }) { (day, dayEntries) ->
-                        PressureDayCard(day, dayEntries, onEdit = { editEntry = it }, onDelete = { deleteEntry = it })
+                    items(logDays, key = { it.date.toEpochDay() }) { day ->
+                        PressureDayCard(
+                            day = day,
+                            showAll = showAllInLog,
+                            onAdd = { addForDay = day.date },
+                            onEdit = { editEntry = it },
+                            onDelete = { deleteEntry = it },
+                        )
                     }
                 } else items(row.entries, key = { it.id }) { entry ->
                     EntryRow(
@@ -1147,30 +1205,102 @@ private fun pressureCellText(cell: PressureCell?): String =
     cell?.let { "${it.systolic}/${it.diastolic} / ${it.pulse ?: "—"}" } ?: "—"
 
 @Composable
-private fun PressureTableCard(days: List<PressureDay>) {
+private fun PressureViewPicker(showAll: Boolean, onChange: (Boolean) -> Unit) {
+    val s = Lang.s
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !showAll, onClick = { onChange(false) }, label = { Text(s.pressureAverages) })
+        FilterChip(selected = showAll, onClick = { onChange(true) }, label = { Text(s.pressureAllReadings) })
+    }
+}
+
+@Composable
+private fun PressureReadings(day: LocalDate, entries: List<TrackerEntry>, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (entries.isEmpty()) Text("—", style = MaterialTheme.typography.bodyMedium)
+        entries.forEach { entry ->
+            val at = entry.atMillis.toLdt()
+            Column {
+                Text(pressureText(entry) + " / " + (entry.pulse ?: "—"), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    at.format(tmFmt) + if (at.toLocalDate() != day) " · " + at.format(tableDateFmt) else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PressureTableCard(
+    days: List<PressureDay>,
+    onAddDivider: () -> Unit,
+    onEditDivider: (PressureDivider) -> Unit,
+) {
     val s = Lang.s
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var showAll by rememberSaveable { mutableStateOf(false) }
     @Composable
     fun TableRow(date: String, morning: String, evening: String, header: Boolean = false) {
         val style = if (header) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium
         val color = if (header) muted else MaterialTheme.colorScheme.onSurface
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(date, style = style, color = color, modifier = Modifier.weight(0.7f), maxLines = 1, softWrap = false)
-            Text(morning, style = style, color = color, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
-            Text(evening, style = style, color = color, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
+            Text(date, style = style, color = color, modifier = Modifier.weight(0.6f))
+            Text(morning, style = style, color = color, modifier = Modifier.weight(1f))
+            Text(evening, style = style, color = color, modifier = Modifier.weight(1f))
         }
     }
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(s.pressureTableTitle, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.pressureTableTitle, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAddDivider, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(s.pressureDivider)
+                }
+            }
+            Text(s.pressureDayHint, style = MaterialTheme.typography.bodySmall, color = muted)
             Spacer(Modifier.height(8.dp))
             if (days.isEmpty()) {
                 Text(s.repNoData, style = MaterialTheme.typography.bodyMedium, color = muted)
                 return@Column
             }
+            PressureViewPicker(showAll) { showAll = it }
             TableRow(s.pressureTableDate, s.pressureTableMorning, s.pressureTableEvening, header = true)
             HorizontalDivider()
-            days.forEach { day -> TableRow(day.date.format(tableDateFmt), pressureCellText(day.morning), pressureCellText(day.evening)) }
+            days.forEachIndexed { index, day ->
+                if (showAll && day.entries.isNotEmpty()) {
+                    if (index > 0 && days[index - 1].dividers.isEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(day.date.format(tableDateFmt), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.6f))
+                        PressureReadings(day.date, day.morningEntries, Modifier.weight(1f))
+                        PressureReadings(day.date, day.eveningEntries, Modifier.weight(1f))
+                    }
+                } else if (day.morning != null || day.evening != null) {
+                    TableRow(day.date.format(tableDateFmt), pressureCellText(day.morning), pressureCellText(day.evening))
+                }
+                // Новые даты сверху, поэтому граница идёт под первым днём нового лечения.
+                day.dividers.forEach { divider ->
+                    val color = MaterialTheme.colorScheme.primary
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .clickable(onClickLabel = s.edit) { onEditDivider(divider) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        HorizontalDivider(Modifier.width(16.dp), color = color)
+                        Text(
+                            dividerText(divider), style = MaterialTheme.typography.labelMedium,
+                            color = color, modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(Icons.Default.Edit, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+                        HorizontalDivider(Modifier.weight(0.25f), color = color)
+                    }
+                }
+            }
             HorizontalDivider()
             Spacer(Modifier.height(6.dp))
             Text(
@@ -1187,22 +1317,108 @@ private fun PressureTableCard(days: List<PressureDay>) {
     }
 }
 
+private fun dividerText(divider: PressureDivider): String {
+    val date = Lang.s.pressureDividerFrom(LocalDate.ofEpochDay(divider.dayEpochDay).format(dtFmt))
+    return if (divider.label.isBlank()) date else "$date · ${divider.label}"
+}
+
 @Composable
-private fun PressureDayCard(day: LocalDate, entries: List<TrackerEntry>, onEdit: (TrackerEntry) -> Unit, onDelete: (TrackerEntry) -> Unit) {
+private fun PressureDividerDialog(
+    divider: PressureDivider,
+    onSave: (PressureDivider) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val s = Lang.s
+    var date by remember { mutableStateOf(LocalDate.ofEpochDay(divider.dayEpochDay)) }
+    var label by remember { mutableStateOf(divider.label) }
+    var pickDate by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.pressureDivider, modifier = Modifier.weight(1f))
+                if (divider.id != 0L) {
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Default.Delete, contentDescription = s.delete, tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { pickDate = true }) {
+                    Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(s.pressureDividerFrom(date.format(dtFmt)))
+                }
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text(s.pressureDividerLabel) },
+                    placeholder = { Text(s.pressureDividerExample) },
+                    singleLine = true,
+                    colors = fieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(divider.copy(dayEpochDay = date.toEpochDay(), label = label.trim()))
+                onDismiss()
+            }) { Text(s.save) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
+    )
+    if (pickDate) DateWheelDialog(initial = date, onPick = { date = it }, onDismiss = { pickDate = false })
+    if (confirmDelete) {
+        ConfirmDeleteDialog(
+            title = dividerText(divider),
+            onConfirm = {
+                onDelete()
+                onDismiss()
+            },
+            onDismiss = { confirmDelete = false },
+        )
+    }
+}
+
+@Composable
+private fun PressureDayCard(
+    day: PressureDay,
+    showAll: Boolean,
+    onAdd: () -> Unit,
+    onEdit: (TrackerEntry) -> Unit,
+    onDelete: (TrackerEntry) -> Unit,
+) {
     val s = Lang.s
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 8.dp)) {
-            Text(day.format(dtFmt), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(4.dp))
-            entries.sortedBy { it.atMillis }.forEachIndexed { i, entry ->
+        Column(Modifier.padding(start = 16.dp, end = 6.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(day.date.format(dtFmt), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                IconButton(onClick = onAdd) {
+                    Icon(Icons.Default.Add, contentDescription = s.pressureAddFor(day.date.format(dtFmt)), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (!showAll) {
+                Text(s.pressureAvgMorning + ": " + pressureCellText(day.morning), style = MaterialTheme.typography.bodyMedium)
+                Text(s.pressureAvgEvening + ": " + pressureCellText(day.evening), style = MaterialTheme.typography.bodyMedium)
+                return@Column
+            }
+            day.entries.forEachIndexed { i, entry ->
                 if (i > 0) HorizontalDivider(Modifier.padding(end = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Column(Modifier.fillMaxWidth().combinedClickable(onClick = { onEdit(entry) }, onLongClick = { onDelete(entry) })) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            entry.atMillis.toLdt().format(tmFmt) + " —",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        val at = entry.atMillis.toLdt()
+                        Column {
+                            Text(at.format(tmFmt) + " —", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (at.toLocalDate() != day.date) {
+                                Text(at.format(tableDateFmt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                         Spacer(Modifier.width(10.dp))
                         Text(pressureText(entry), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(12.dp))
@@ -1228,7 +1444,7 @@ private fun PressureDayCard(day: LocalDate, entries: List<TrackerEntry>, onEdit:
 @Composable
 private fun StatChip(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)).padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1330,10 +1546,20 @@ private fun BmiTableDialog(onDismiss: () -> Unit) {
 // ---------- Добавление записи ----------
 
 @Composable
+private fun PressureInputLayout(fields: @Composable (Modifier) -> Unit) {
+    if (LocalDensity.current.fontScale > 1.1f) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { fields(Modifier.fillMaxWidth()) }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { fields(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
 fun AddEntryDialog(
     tracker: Tracker,
     lastValue: Double? = null,
     editing: TrackerEntry? = null,
+    initialPressureDay: LocalDate? = null,
     onSave: (TrackerEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1346,12 +1572,17 @@ fun AddEntryDialog(
     var systolicInput by remember { mutableStateOf(if (editing != null && tracker.type == TrackerType.PRESSURE) editing.value.roundToInt().toString() else "") }
     var diastolicInput by remember { mutableStateOf(editing?.diastolic?.toString() ?: "") }
     var pulseInput by remember { mutableStateOf(editing?.pulse?.toString() ?: "") }
+    var showMissingPressure by remember { mutableStateOf(false) }
     val systolic = systolicInput.toIntOrNull()?.takeIf { it in 50..300 }
     val diastolic = diastolicInput.toIntOrNull()?.takeIf { it in 30..200 }
     val pulse = pulseInput.toIntOrNull()?.takeIf { it in 20..250 }
     var note by remember { mutableStateOf(editing?.note ?: "") }
-    var date by remember { mutableStateOf(editedAt?.toLocalDate() ?: LocalDate.now()) }
-    var time by remember { mutableStateOf((editedAt?.toLocalTime() ?: LocalTime.now()).withSecond(0).withNano(0)) }
+    var selectedDay by remember { mutableStateOf(initialPressureDay) }
+    val initialAt = remember { editedAt ?: LocalDateTime.now() }
+    var date by remember { mutableStateOf(initialAt.toLocalDate()) }
+    var time by remember { mutableStateOf(initialAt.toLocalTime().withSecond(0).withNano(0)) }
+    // У кнопки «+» в журнале сохраняем выбранные сутки, пока дату не сменили явно.
+    val atDateTime = selectedDay?.let { pressureDateTime(it, time) } ?: date.atTime(time)
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
@@ -1366,7 +1597,14 @@ fun AddEntryDialog(
     var showSleepStartPicker by remember { mutableStateOf(false) }
     var showSleepEndPicker by remember { mutableStateOf(false) }
 
-    if (showDatePicker) DateWheelDialog(initial = date, onPick = { date = it }, onDismiss = { showDatePicker = false })
+    if (showDatePicker) DateWheelDialog(
+        initial = atDateTime.toLocalDate(),
+        onPick = {
+            date = it
+            selectedDay = null
+        },
+        onDismiss = { showDatePicker = false },
+    )
     if (showTimePicker) TimeWheelDialog(initial = time, onPick = { time = it }, onDismiss = { showTimePicker = false })
     if (showSleepStartPicker) {
         TimeWheelDialog(
@@ -1383,7 +1621,7 @@ fun AddEntryDialog(
     fun buildEntry(): TrackerEntry? {
         val zone = ZoneId.systemDefault()
         // Дату выбирают и для сна: вечером вспомнил про позавчерашнюю ночь — запись ложилась на сегодня.
-        val at = LocalDateTime.of(date, time).atZone(zone).toInstant().toEpochMilli()
+        val at = atDateTime.atZone(zone).toInstant().toEpochMilli()
         return when (tracker.type) {
             TrackerType.WEIGHT -> {
                 val w = weightText.replace(',', '.').toDoubleOrNull() ?: return null
@@ -1422,6 +1660,12 @@ fun AddEntryDialog(
         }
     }
 
+    fun saveEntry() {
+        val entry = buildEntry() ?: return
+        onSave(if (editing != null) entry.copy(id = editing.id, auto = editing.auto) else entry)
+        onDismiss()
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(trackerDisplayName(tracker.type)) },
@@ -1441,22 +1685,31 @@ fun AddEntryDialog(
                         Text(s.moodLabel, style = MaterialTheme.typography.titleSmall)
                         EmojiRating(rating) { rating = it }
                     }
-                    TrackerType.PRESSURE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
+                    TrackerType.PRESSURE -> PressureInputLayout { fieldModifier ->
+                        val fields = listOf(
                             Triple(s.systolicLabel, systolicInput, systolic) to { v: String -> systolicInput = v },
                             Triple(s.diastolicLabel, diastolicInput, diastolic) to { v: String -> diastolicInput = v },
                             Triple(s.pulseLabel, pulseInput, pulse) to { v: String -> pulseInput = v },
-                        ).forEach { (field, onChange) ->
+                        )
+                        fields.forEachIndexed { index, (field, onChange) ->
                             val (label, text, parsed) = field
+                            val last = index == fields.lastIndex
                             OutlinedTextField(
                                 value = text,
                                 onValueChange = { onChange(it.filter { c -> c.isDigit() }.take(3)) },
-                                label = { Text(label, maxLines = 1, softWrap = false) },
-                                isError = text.isNotEmpty() && parsed == null,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                isError = parsed == null && (text.isNotEmpty() || showMissingPressure),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = if (last) ImeAction.Done else ImeAction.Next,
+                                ),
+                                keyboardActions = if (last) KeyboardActions(onDone = {
+                                    showMissingPressure = true
+                                    saveEntry()
+                                }) else KeyboardActions.Default,
                                 singleLine = true,
                                 colors = fieldColors(),
-                                modifier = Modifier.weight(1f),
+                                modifier = fieldModifier,
                             )
                         }
                     }
@@ -1510,31 +1763,26 @@ fun AddEntryDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // Время записи — только для веса и настроения; сон пишется «сейчас».
-                run {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.weight(1.3f)) {
-                            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(date.format(dtFmt), maxLines = 1, softWrap = false)
-                        }
-                        OutlinedButton(onClick = { showTimePicker = true }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(time.format(tmFmt), maxLines = 1, softWrap = false)
-                        }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.weight(1.3f)) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(atDateTime.format(dtFmt), maxLines = 1, softWrap = false)
                     }
+                    OutlinedButton(onClick = { showTimePicker = true }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(time.format(tmFmt), maxLines = 1, softWrap = false)
+                    }
+                }
+                if (tracker.type == TrackerType.PRESSURE && pressureDate(atDateTime) != atDateTime.toLocalDate()) {
+                    Text(s.pressureNightDate(pressureDate(atDateTime).format(dtFmt)), style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = {
-                    buildEntry()?.let {
-                        onSave(if (editing != null) it.copy(id = editing.id, auto = editing.auto) else it)
-                        onDismiss()
-                    }
-                },
+                onClick = ::saveEntry,
                 enabled = when (tracker.type) {
                     TrackerType.WEIGHT -> weightText.replace(',', '.').toDoubleOrNull()?.let { it in 1.0..500.0 } == true
                     TrackerType.PRESSURE -> systolic != null && diastolic != null && pulse != null

@@ -13,6 +13,9 @@ import tech.unispace.pillreminder.container
 import tech.unispace.pillreminder.data.AppDatabase
 import tech.unispace.pillreminder.data.TrackerType
 import tech.unispace.pillreminder.data.askTimesList
+import tech.unispace.pillreminder.data.PRESSURE_DAY_START_HOUR
+import tech.unispace.pillreminder.data.pressureDate
+import tech.unispace.pillreminder.data.pressureDateTime
 import tech.unispace.pillreminder.ui.Lang
 import java.time.LocalDate
 import java.time.LocalTime
@@ -38,6 +41,17 @@ const val TRACKER_GROUP_WINDOW_MIN = 1
 fun trackerNeedsEntry(times: List<Int>, slot: Int, lastEntryAt: Long?, dayStart: Long): Boolean {
     val since = times.getOrNull(slot - 1)?.let { dayStart + it * 60_000L } ?: dayStart
     return lastEntryAt == null || lastEntryAt < since
+}
+
+/** У давления первый опрос после 06:00 не должен отменяться ночным замером. */
+fun pressureNeedsEntry(times: List<Int>, slot: Int, lastEntryAt: Long?, date: LocalDate, zone: ZoneId): Boolean {
+    val minutes = times.getOrNull(slot) ?: return false
+    if (lastEntryAt == null) return true
+    val at = date.atStartOfDay().plusMinutes(minutes.toLong())
+    val day = pressureDate(at)
+    val previous = times.map { pressureDateTime(day, LocalTime.of(it / 60, it % 60)) }
+        .filter { it < at }.maxOrNull() ?: day.atTime(PRESSURE_DAY_START_HOUR, 0)
+    return lastEntryAt < previous.atZone(zone).toInstant().toEpochMilli()
 }
 
 /** Слот трекера, чьё время опроса совпадает с [nowMinutes] (± окно); null — сейчас не его время. */
@@ -103,11 +117,14 @@ class TrackerReceiver : BroadcastReceiver() {
                 val zone = ZoneId.systemDefault()
                 val nowTime = LocalTime.now(zone)
                 val nowMinutes = nowTime.hour * 60 + nowTime.minute
-                val dayStart = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
+                val date = LocalDate.now(zone)
+                val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
                 val due = db.trackerDao().getAll().filter { it.remindEnabled }.filter { t ->
                     val times = t.askTimesList()
-                    val s = if (t.id == trackerId) slot else trackerSlotAt(times, nowMinutes)
-                    s != null && trackerNeedsEntry(times, s, db.trackerDao().lastEntry(t.id)?.atMillis, dayStart)
+                    val s = if (t.id == trackerId) slot else trackerSlotAt(times, nowMinutes) ?: return@filter false
+                    val lastEntryAt = db.trackerDao().lastEntry(t.id)?.atMillis
+                    if (t.type == TrackerType.PRESSURE) pressureNeedsEntry(times, s, lastEntryAt, date, zone)
+                    else trackerNeedsEntry(times, s, lastEntryAt, dayStart)
                 }
                 if (due.isNotEmpty()) {
                     val names = due.joinToString(", ") { trackerDisplayName(it.type).replaceFirstChar { c -> c.lowercase() } }

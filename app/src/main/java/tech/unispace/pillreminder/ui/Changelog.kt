@@ -16,6 +16,22 @@ data class ReleaseNotes(
 
 val CHANGELOG: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "1.4.4",
+        date = "13.12.2026",
+        ru = listOf(
+            "Дневные замеры давления снова видны в таблице. Утро длится с 06:00 до 17:59, вечер — с 18:00 до 05:59. Ночной замер не отменяет утреннее напоминание.",
+            "В таблице и журнале можно независимо выбрать «Средние» или «Все замеры». Повторы усредняются отдельно за утро и вечер.",
+            "Кнопка «+» у даты в журнале добавляет замер за выбранный день. На цифровой клавиатуре «Далее» переводит фокус на следующее поле, а «Готово» после ввода пульса сохраняет запись.",
+            "В таблицу можно добавить разделитель с датой и подписью, чтобы отметить начало или смену лечения. Разделители сохраняются в резервной копии.",
+        ),
+        en = listOf(
+            "The blood pressure table now includes afternoon readings. Morning runs from 06:00 to 17:59 and evening from 18:00 to 05:59. Overnight readings no longer cancel morning reminders.",
+            "Choose Averages or All readings independently in the table and the log. Repeat readings are averaged separately for each morning and evening.",
+            "Tap + next to a date in the log to add a reading for that day. On the numeric keyboard, Next moves to the next field and Done saves the reading after you enter your pulse.",
+            "Add a dated divider with an optional label to mark when treatment started or changed. Dividers are included in backups.",
+        ),
+    ),
+    ReleaseNotes(
         version = "1.4.3",
         date = "31.10.2026",
         ru = listOf(

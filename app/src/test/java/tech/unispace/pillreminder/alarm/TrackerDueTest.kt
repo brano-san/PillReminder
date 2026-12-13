@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 /** Кому из трекеров пора сейчас: совпадение времени и отсутствие записи после предыдущего слота. */
 class TrackerDueTest {
@@ -24,6 +26,18 @@ class TrackerDueTest {
         val morningEntry = dayStart + 9 * 60 * 60_000L
         assertFalse(trackerNeedsEntry(times, 1, morningEntry, dayStart))
         assertTrue(trackerNeedsEntry(times, 1, dayStart + 7 * 60 * 60_000L, dayStart))
+    }
+
+    @Test
+    fun pressureRemindersRunFromSixThroughTheFollowingNight() {
+        val date = LocalDate.of(2026, 12, 13)
+        val zone = ZoneOffset.ofHours(3)
+        val slots = listOf(60, 8 * 60, 20 * 60)
+        fun at(hour: Int) = date.atTime(hour, 0).toInstant(zone).toEpochMilli()
+        assertTrue(pressureNeedsEntry(slots, 1, at(1), date, zone))
+        assertFalse(pressureNeedsEntry(slots, 1, at(6), date, zone))
+        assertFalse(pressureNeedsEntry(slots, 0, at(22), date.plusDays(1), zone))
+        assertTrue(pressureNeedsEntry(slots, 0, at(19), date.plusDays(1), zone))
     }
 
     @Test
